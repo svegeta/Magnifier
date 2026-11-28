@@ -61,7 +61,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.promagnifier.MagnifierViewModel
+import com.example.promagnifier.camera.CameraScanResult
 import com.example.promagnifier.camera.CameraUiState
+import com.example.promagnifier.camera.LensFacing
+import com.example.promagnifier.camera.LensType
 import com.example.promagnifier.camera.LensOption
 import com.example.promagnifier.camera.LensOptionKind
 import com.example.promagnifier.camera.MagnifierCameraController
@@ -151,6 +154,7 @@ fun MagnifierScreen(vm: MagnifierViewModel) {
         // ---------------- Top-Bar ----------------
         TopBar(
             state = state,
+            scan = vm.scan,
             showTune = showTune,
             onToggleTune = { showTune = !showTune },
             onInfo = { showDebug = true },
@@ -295,6 +299,7 @@ private fun FocusRing(point: Offset?, serial: Int) {
 @Composable
 private fun TopBar(
     state: CameraUiState,
+    scan: CameraScanResult,
     showTune: Boolean,
     onToggleTune: () -> Unit,
     onInfo: () -> Unit,
@@ -312,11 +317,14 @@ private fun TopBar(
             Text(state.lens?.label ?: "ProMagnifier", fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1)
             val details = buildList {
                 state.streamingSelection?.let { add("ID ${it.cameraId}" + (it.physicalId?.let { p -> "→$p" } ?: "")) }
-                state.activePhysicalId?.let { add("aktiv: $it") }
+                state.activePhysicalId?.let { add("aktiv: ${scan.labelFor(it)?.substringBefore(" · ") ?: "ID $it"}") }
                 add(formatZoom(state.zoom))
                 state.reportedFocusDiopters?.takeIf { it > 0f }?.let { add("Fokus %.0f cm".format(100f / it)) }
             }
             Text(details.joinToString(" · "), color = Color.LightGray, fontSize = 12.sp, maxLines = 1)
+            lensHint(state, scan)?.let { hint ->
+                Text(hint, color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, maxLines = 2)
+            }
         }
         IconToggleButton(checked = showTune, onCheckedChange = { onToggleTune() }) {
             Icon(
@@ -328,6 +336,25 @@ private fun TopBar(
         IconButton(onClick = onInfo) {
             Icon(Icons.Filled.Info, contentDescription = "Kamera-Diagnose", tint = Color.White)
         }
+    }
+}
+
+/** Hinweis, was optisch passiert: echte Tele-Linse aktiv oder nur Digitalzoom. */
+private fun lensHint(state: CameraUiState, scan: CameraScanResult): String? {
+    val lens = state.lens ?: return null
+    if (lens.facing != LensFacing.BACK || !state.isStreaming) return null
+    val active = state.activePhysicalId?.let { scan.find(it) }
+    return when {
+        active?.type == LensType.TELE -> "Optisch: ${active.label.substringBefore(" · ")}"
+        lens.type == LensType.TELE -> "Optisch: ${lens.label.substringBefore(" · ")}"
+        // Ohne ACTIVE_PHYSICAL_ID: deutlich längere gemeldete Brennweite = Gerät hat intern auf Tele umgeschaltet.
+        (state.reportedFocalLength ?: 0f) > (lens.primaryFocalLength ?: Float.MAX_VALUE) * 1.5f ->
+            "Optisch: Tele aktiv (%.1f mm)".format(state.reportedFocalLength)
+        state.zoom >= 2f && !scan.hasReachableTele ->
+            "Digitalzoom – Samsung gibt die Tele-Linsen für diese App nicht frei"
+        state.zoom >= 2f && state.activePhysicalId == null && !lens.isLogicalMultiCamera ->
+            "Digitalzoom auf ${lens.label.substringBefore(" · ")} – für optischen Zoom Tele-Pill wählen"
+        else -> null
     }
 }
 

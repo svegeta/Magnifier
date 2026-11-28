@@ -42,7 +42,15 @@ class CameraEnumerator(context: Context) {
             }
         }
 
-        val (topLevel, physical) = classify(topLevelRaw, physicalRaw)
+        // Samsung & Co. geben Tele-Linsen oft nicht in getCameraIdList() frei. Manche Geräte
+        // beantworten aber Anfragen für nicht gelistete IDs -> vorsichtig proben (nur Metadaten).
+        val known = ids.toSet() + physicalRaw.map { it.id }
+        val hiddenRaw = (0 until HIDDEN_ID_PROBE_COUNT).map { it.toString() }
+            .filter { it !in known }
+            .mapNotNull { id -> probeHidden(id) }
+        Log.i(TAG, "Versteckte IDs 0..${HIDDEN_ID_PROBE_COUNT - 1} geprüft, gefunden: ${hiddenRaw.joinToString { it.id }.ifEmpty { "keine" }}")
+
+        val (topLevel, physical) = classify(topLevelRaw + hiddenRaw, physicalRaw)
         val (options, physicalOptions) = buildOptions(topLevel, physical)
         val default = options.firstOrNull { it.lens.facing == LensFacing.BACK && it.lens.isLogicalMultiCamera && it.kind == LensOptionKind.DIRECT }
             ?: options.firstOrNull { it.lens.type == LensType.MAIN && it.kind == LensOptionKind.DIRECT }
@@ -65,6 +73,15 @@ class CameraEnumerator(context: Context) {
     // ---------------------------------------------------------------------------------------
     // Auslesen
     // ---------------------------------------------------------------------------------------
+
+    private fun probeHidden(id: String): CameraLensInfo? {
+        val c = try {
+            manager.getCameraCharacteristics(id)
+        } catch (e: Exception) {
+            return null
+        }
+        return runCatching { fromCharacteristics(id, c, parentLogicalId = null, isTopLevel = false) }.getOrNull()
+    }
 
     private fun readInfo(id: String, parentLogicalId: String?, isTopLevel: Boolean, errors: MutableList<String>): CameraLensInfo? {
         val c = try {
@@ -219,12 +236,13 @@ class CameraEnumerator(context: Context) {
                 append(base)
                 if (f != null) append(" ($f)")
                 if (info.isLogicalMultiCamera) append(" · Multi")
+                if (info.isHiddenId) append(" · versteckt")
             }
             info.copy(label = label)
         }
 
         // Gleich beschriftete Top-Level-Kameras unterscheidbar machen.
-        val dupLabels = labeled.filter { it.isTopLevel && it.parentLogicalId == null }
+        val dupLabels = labeled.filter { it.parentLogicalId == null }
             .groupBy { it.label }.filterValues { it.size > 1 }.keys
         val final = labeled.map { if (it.label in dupLabels && it.parentLogicalId == null) it.copy(label = "${it.label} · ID ${it.id}") else it }
 
@@ -326,6 +344,7 @@ class CameraEnumerator(context: Context) {
 
     companion object {
         const val TAG = "CameraEnumerator"
+        const val HIDDEN_ID_PROBE_COUNT = 100
     }
 }
 
@@ -335,6 +354,9 @@ fun CameraScanResult.toReport(): String = buildString {
     appendLine(deviceDescription)
     appendLine("Top-Level-IDs: ${topLevel.joinToString { it.id }}")
     appendLine("Physische IDs: ${physical.joinToString { "${it.id}<-${it.parentLogicalId}" }.ifEmpty { "-" }}")
+    appendLine("Versteckte IDs (geprobt 0..${CameraEnumerator.HIDDEN_ID_PROBE_COUNT - 1}): ${topLevel.filter { it.isHiddenId }.joinToString { it.id }.ifEmpty { "keine" }}")
+    appendLine("Erreichbare Rück-Linsen: ${reachableBackLenses().joinToString { it.label }.ifEmpty { "-" }}")
+    appendLine("Tele erreichbar: ${if (hasReachableTele) "ja" else "NEIN (nur Digitalzoom)"}")
     errors.forEach { appendLine("FEHLER: $it") }
     for (info in topLevel + physical) {
         appendLine()

@@ -2,6 +2,7 @@ package com.example.promagnifier.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,6 +38,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.promagnifier.camera.CameraEnumerator
 import com.example.promagnifier.camera.CameraLensInfo
 import com.example.promagnifier.camera.CameraScanResult
 import com.example.promagnifier.camera.CameraUiState
@@ -75,10 +78,25 @@ fun CameraDebugSheet(
                     }) {
                         Icon(Icons.Filled.ContentCopy, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
-                        Text("Report kopieren")
+                        Text("Kopieren")
+                    }
+                    OutlinedButton(onClick = {
+                        val text = scan.toReport() + "\n\n" + liveReport(state)
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, "ProMagnifier Kamera-Report")
+                            putExtra(Intent.EXTRA_TEXT, text)
+                        }
+                        context.startActivity(Intent.createChooser(send, "Report teilen"))
+                    }) {
+                        Icon(Icons.Filled.Share, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Teilen")
                     }
                 }
             }
+
+            item { LensSummaryCard(scan) }
 
             item { LiveStatusCard(state) }
 
@@ -130,6 +148,31 @@ fun CameraDebugSheet(
                     Text("• ${it.label}  [${it.kind}${it.zoomPreset?.let { z -> " @ " + formatZoom(z) } ?: ""}]", fontSize = 13.sp)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun LensSummaryCard(scan: CameraScanResult) {
+    val back = scan.reachableBackLenses()
+    val hidden = scan.topLevel.filter { it.isHiddenId }
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+        Column(Modifier.padding(12.dp)) {
+            Text("Für diese App erreichbare Rück-Linsen", fontWeight = FontWeight.Bold)
+            back.forEach { Text("✓ ${it.label}", fontSize = 13.sp) }
+            if (!scan.hasReachableTele) {
+                Text(
+                    "✗ Keine Tele-Linse freigegeben. Das Gerät meldet weder eine Tele-ID noch eine logische " +
+                        "Multi-Kamera mit Tele-Sub-Kamera. Zoom über 1x ist dann reiner Digitalzoom der Hauptkamera. " +
+                        "(Samsung schaltet die Teles teils nur für eigene oder freigegebene Apps frei.)",
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.error,
+                )
+            }
+            Text(
+                "Versteckte IDs (0–${CameraEnumerator.HIDDEN_ID_PROBE_COUNT - 1} geprüft): " +
+                    hidden.joinToString { "${it.id} (${it.label})" }.ifEmpty { "keine gefunden" },
+                fontSize = 12.sp, color = Color.LightGray,
+            )
         }
     }
 }

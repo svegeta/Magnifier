@@ -75,6 +75,9 @@ data class CameraLensInfo(
         get() = zoomRatioRange ?: (1f..maxDigitalZoom.coerceAtLeast(1f))
 
     val isPhysicalSubCamera: Boolean get() = parentLogicalId != null
+
+    /** Nicht in getCameraIdList() gelistet, aber per Probe gefunden. */
+    val isHiddenId: Boolean get() = parentLogicalId == null && !isTopLevel
 }
 
 /** Was tatsächlich geöffnet wird: eine Kamera-ID, optional an eine physische Sub-Kamera gebunden. */
@@ -114,6 +117,18 @@ data class CameraScanResult(
     val defaultOption: LensOption?,
     val errors: List<String>,
 ) {
+    /** Rück-Linsen, die die App wirklich nutzen kann (direkt, versteckt oder über Zoom/Bindung). */
+    fun reachableBackLenses(): List<CameraLensInfo> =
+        (options + physicalBindingOptions).map { it.lens }
+            .filter { it.facing == LensFacing.BACK }
+            .distinctBy { it.label }
+
+    val hasReachableTele: Boolean
+        get() = (options + physicalBindingOptions).any { it.lens.type == LensType.TELE }
+
+    /** Beschriftung zu einer (physischen oder direkten) ID, z. B. für die aktive Linse. */
+    fun labelFor(id: String): String? = (physical + topLevel).firstOrNull { it.id == id }?.label
+
     fun find(id: String): CameraLensInfo? =
         topLevel.firstOrNull { it.id == id } ?: physical.firstOrNull { it.id == id }
 
