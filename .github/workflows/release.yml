@@ -1,8 +1,10 @@
 name: Release APK
 
+# Auslöser: Tag "v*" oder ein Branch "release/v*" (Tag = Name nach "release/").
 on:
   push:
     tags: ["v*"]
+    branches: ["release/v*"]
 
 permissions:
   contents: write
@@ -22,11 +24,12 @@ jobs:
       - name: Release mit APK anlegen
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
         run: |
+          TAG="${GITHUB_REF_NAME#release/}"
           cp app/build/outputs/apk/debug/app-debug.apk "ProMagnifier-${TAG}-debug.apk"
           gh release create "$TAG" "ProMagnifier-${TAG}-debug.apk" \
             --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
             --title "ProMagnifier $TAG (Test-Build)" \
             --prerelease \
             --notes "Debug-APK zum Testen (z. B. auf dem Galaxy S22 Ultra). Installation: APK auf dem Handy öffnen und 'Installation aus unbekannten Quellen' erlauben."
