@@ -55,6 +55,8 @@ data class CameraLensInfo(
     val maxAeRegions: Int,
     val maxJpegSize: Size?,
     val previewSizes: List<Size>,
+    /** CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES (0=OFF, 1=ON, 2=PREVIEW_STABILIZATION). */
+    val videoStabilizationModes: List<Int> = emptyList(),
     // --- Ergebnis der Klassifizierung ---
     val type: LensType = LensType.UNKNOWN,
     /** Vergrößerung relativ zur Hauptkamera (z. B. 0.6, 1.0, 3.0, 10.0). */

@@ -8,6 +8,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Contrast
 import androidx.compose.material.icons.filled.FilterBAndW
+import androidx.compose.material.icons.filled.Gesture
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Tonality
 import androidx.compose.material.icons.filled.InvertColors
 import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material3.FilterChip
@@ -31,7 +34,7 @@ fun ContrastFilterBar(
         modifier = modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        ContrastFilter.entries.forEach { filter ->
+        ContrastFilter.available.forEach { filter ->
             FilterChip(
                 selected = filter == selected,
                 onClick = { onSelect(filter) },
@@ -51,5 +54,8 @@ private fun ContrastFilter.icon(): ImageVector = when (this) {
     ContrastFilter.NORMAL -> Icons.Filled.Photo
     ContrastFilter.HIGH_CONTRAST -> Icons.Filled.FilterBAndW
     ContrastFilter.INVERTED -> Icons.Filled.InvertColors
-    ContrastFilter.YELLOW_ON_BLACK -> Icons.Filled.Contrast
+    ContrastFilter.YELLOW_ON_BLACK, ContrastFilter.WHITE_ON_BLUE, ContrastFilter.GREEN_ON_BLACK -> Icons.Filled.Contrast
+    ContrastFilter.RED_CHANNEL, ContrastFilter.GREEN_CHANNEL, ContrastFilter.BLUE_CHANNEL -> Icons.Filled.Tonality
+    ContrastFilter.FALSE_COLOR -> Icons.Filled.Palette
+    ContrastFilter.EDGES -> Icons.Filled.Gesture
 }

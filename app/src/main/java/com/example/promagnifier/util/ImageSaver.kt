@@ -3,9 +3,6 @@ package com.example.promagnifier.util
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.ColorMatrixColorFilter
-import android.graphics.Paint
 import android.net.Uri
 import android.provider.MediaStore
 import java.text.SimpleDateFormat
@@ -15,8 +12,8 @@ import java.util.Locale
 /** Speichert Bilder über MediaStore in "Bilder/ProMagnifier" (ab API 29 ohne Speicher-Berechtigung). */
 object ImageSaver {
 
-    fun save(context: Context, bitmap: Bitmap, filter: ContrastFilter): Result<Uri> = runCatching {
-        val output = applyFilter(bitmap, filter)
+    fun save(context: Context, bitmap: Bitmap, adjustments: ImageAdjustments): Result<Uri> = runCatching {
+        val output = adjustments.applyTo(bitmap)
         val name = "ProMagnifier_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".jpg"
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, name)
@@ -41,13 +38,5 @@ object ImageSaver {
             if (output !== bitmap) output.recycle()
         }
         uri
-    }
-
-    /** Wendet den Filter auf eine Kopie des Bitmaps an (Original bleibt unverändert). */
-    fun applyFilter(source: Bitmap, filter: ContrastFilter): Bitmap {
-        val matrix = filter.matrix ?: return source
-        val result = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
-        Canvas(result).drawBitmap(source, 0f, 0f, Paint().apply { colorFilter = ColorMatrixColorFilter(matrix) })
-        return result
     }
 }

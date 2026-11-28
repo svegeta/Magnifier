@@ -23,6 +23,9 @@ class MagnifierTextureView(context: Context) : TextureView(context) {
             }
         }
 
+    /** Zuletzt angewendete Bildeinstellungen (vermeidet unnötiges Neuanlegen der Shader). */
+    var appliedAdjustments: Any? = null
+
     val displayRotation: Int
         get() = display?.rotation ?: Surface.ROTATION_0
 

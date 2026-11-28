@@ -38,7 +38,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.asImageBitmap
+import android.os.Build
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -49,12 +51,13 @@ import com.example.promagnifier.FrozenFrame
 import com.example.promagnifier.ui.components.ContrastFilterBar
 import com.example.promagnifier.ui.theme.ControlBackground
 import com.example.promagnifier.util.ContrastFilter
+import com.example.promagnifier.util.ImageAdjustments
 
 /** Eingefrorenes Bild mit Pan & Zoom (Pinch, Doppeltipp), Filtern und Speichern. */
 @Composable
 fun FrozenImageViewer(
     frame: FrozenFrame,
-    filter: ContrastFilter,
+    adjustments: ImageAdjustments,
     onFilter: (ContrastFilter) -> Unit,
     onClose: () -> Unit,
     onSave: () -> Unit,
@@ -99,14 +102,19 @@ fun FrozenImageViewer(
     ) {
         frame.bitmap?.let { bmp ->
             val imageBitmap = remember(bmp) { bmp.asImageBitmap() }
+            val effect = remember(adjustments) {
+                if (Build.VERSION.SDK_INT >= 33) adjustments.renderEffect()?.asComposeRenderEffect() else null
+            }
             Image(
                 bitmap = imageBitmap,
                 contentDescription = "Eingefrorenes Bild",
                 contentScale = ContentScale.Fit,
-                colorFilter = filter.matrix?.let { ColorFilter.colorMatrix(ColorMatrix(it)) },
+                // Android 13+: kompletter GPU-Effekt (inkl. Schärfe/Kanten), sonst nur die Farbmatrix.
+                colorFilter = if (Build.VERSION.SDK_INT >= 33) null else adjustments.colorMatrix()?.let { ColorFilter.colorMatrix(ColorMatrix(it)) },
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
+                        if (Build.VERSION.SDK_INT >= 33) renderEffect = effect
                         scaleX = scale
                         scaleY = scale
                         translationX = offset.x
@@ -155,7 +163,7 @@ fun FrozenImageViewer(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            ContrastFilterBar(selected = filter, onSelect = onFilter)
+            ContrastFilterBar(selected = adjustments.filter, onSelect = onFilter)
             Button(onClick = onSave, enabled = frame.bitmap != null, modifier = Modifier.height(52.dp)) {
                 Icon(Icons.Filled.SaveAlt, contentDescription = null)
                 Spacer(Modifier.width(8.dp))

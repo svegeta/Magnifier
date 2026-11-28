@@ -13,11 +13,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Exposure
 import androidx.compose.material.icons.filled.FilterCenterFocus
+import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -29,6 +31,8 @@ import androidx.compose.ui.unit.dp
 import com.example.promagnifier.camera.CameraUiState
 import com.example.promagnifier.camera.FocusMode
 import com.example.promagnifier.camera.formatZoom
+import com.example.promagnifier.util.ContrastFilter
+import com.example.promagnifier.util.ImageAdjustments
 import kotlin.math.ln
 import kotlin.math.exp
 import kotlin.math.roundToInt
@@ -88,9 +92,22 @@ fun FocusExposureControls(
     onAutoFocus: () -> Unit,
     onManualFocus: (Float) -> Unit,
     onExposure: (Int) -> Unit,
+    onStabilization: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.padding(horizontal = 16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Vibration, contentDescription = null, tint = Color.White)
+            Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                Text("Stabilisierung", color = Color.White)
+                Text(state.stabilizationInfo, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+            }
+            Switch(
+                checked = state.stabilizationEnabled,
+                onCheckedChange = onStabilization,
+                enabled = state.stabilizationAvailable,
+            )
+        }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
                 selected = state.focusMode != FocusMode.MANUAL,
@@ -150,5 +167,42 @@ private fun distanceLabel(diopters: Float): String = when {
     else -> {
         val cm = 100f / diopters
         if (cm >= 100f) "%.1f m".format(cm / 100f) else "%.0f cm".format(cm)
+    }
+}
+
+/** Kontrast, Helligkeit und (ab Android 13) Schärfe – wirkt live, im Freeze-Bild und beim Speichern. */
+@Composable
+fun ImageAdjustControls(
+    adjustments: ImageAdjustments,
+    onContrast: (Float) -> Unit,
+    onBrightness: (Float) -> Unit,
+    onSharpness: (Float) -> Unit,
+    onReset: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.padding(horizontal = 16.dp)) {
+        AdjustSlider("Kontrast", adjustments.contrast, 0.5f..3f, "%.1fx".format(adjustments.contrast), onContrast)
+        AdjustSlider("Helligkeit", adjustments.brightness, -100f..100f, "%+.0f".format(adjustments.brightness), onBrightness)
+        if (ContrastFilter.shaderSupported) {
+            AdjustSlider("Schärfe", adjustments.sharpness, 0f..2f, "%.1f".format(adjustments.sharpness), onSharpness)
+        }
+        if (!adjustments.isNeutral || adjustments.filter != ContrastFilter.NORMAL) {
+            TextButton(onClick = onReset) { Text("Regler zurücksetzen") }
+        }
+    }
+}
+
+@Composable
+private fun AdjustSlider(
+    label: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    valueText: String,
+    onChange: (Float) -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = Color.White, style = MaterialTheme.typography.bodySmall, modifier = Modifier.width(72.dp))
+        Slider(value = value.coerceIn(range), onValueChange = onChange, valueRange = range, modifier = Modifier.weight(1f))
+        Text(valueText, color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(56.dp).padding(start = 8.dp))
     }
 }

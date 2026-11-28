@@ -163,6 +163,7 @@ class CameraEnumerator(context: Context) {
             maxAeRegions = c.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AE) ?: 0,
             maxJpegSize = chooseJpegSize(map),
             previewSizes = map?.getOutputSizes(android.graphics.SurfaceTexture::class.java)?.toList().orEmpty(),
+            videoStabilizationModes = c.get(CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES)?.toList().orEmpty(),
         ).let { info ->
             // Preview-Größe vorab einmal prüfen, damit Fehler früh im Log stehen.
             if (choosePreviewSize(map, sensorAspect) == null) Log.w(TAG, "Kamera $id: keine Preview-Größe")
@@ -374,7 +375,7 @@ fun CameraLensInfo.toReportBlock(): String = buildString {
     appendLine("  MinFokus=${minFocusDistanceDiopters?.let { "%.2f dpt".format(it) } ?: "?"} (${minFocusDistanceCm?.let { "%.1f cm".format(it) } ?: "fix/∞"})  Hyperfokal=${hyperfocalDistanceDiopters?.let { "%.2f dpt".format(it) } ?: "?"}  Kalibrierung=${focusCalibration ?: "?"}")
     appendLine("  ZoomRatio=${zoomRatioRange?.let { "${formatZoom(it.start)}–${formatZoom(it.endInclusive)}" } ?: "n/a"}  MaxDigitalZoom=${"%.1f".format(maxDigitalZoom)}  Faktor=${relativeZoom?.let(::formatZoom) ?: "-"}")
     appendLine("  Logical=$isLogicalMultiCamera  PhysicalIds=${physicalCameraIds.ifEmpty { listOf("-") }.joinToString()}")
-    appendLine("  Blitz=$flashAvailable  OIS=$oisAvailable  HW-Level=$hardwareLevel  SensorOrientation=$sensorOrientation°")
+    appendLine("  Blitz=$flashAvailable  OIS=$oisAvailable  EIS-Modi=${videoStabilizationModes.ifEmpty { listOf("-") }.joinToString()}  HW-Level=$hardwareLevel  SensorOrientation=$sensorOrientation°")
     appendLine("  AF=${afModes.joinToString { afModeName(it) }}  AF-Regionen=$maxAfRegions  AE-Komp=${aeCompensationRange ?: "-"} @ ${"%.2f".format(aeCompensationStep)} EV")
     appendLine("  Max JPEG=${maxJpegSize ?: "?"}  Preview-Größen=${previewSizes.size}")
     append("  Capabilities=${capabilities.joinToString()}")

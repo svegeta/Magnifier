@@ -72,6 +72,9 @@ data class CameraUiState(
     val exposureRange: IntRange = 0..0,
     val exposureStep: Float = 0f,
     val stillCaptureAvailable: Boolean = false,
+    val stabilizationEnabled: Boolean = true,
+    val stabilizationAvailable: Boolean = false,
+    val stabilizationInfo: String = "",
     /** CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID – zeigt, welche Linse Samsung real nutzt. */
     val activePhysicalId: String? = null,
     val reportedFocalLength: Float? = null,
@@ -132,6 +135,7 @@ class MagnifierCameraController(
     private var focusMode = FocusMode.CONTINUOUS
     private var manualDiopters = 0f
     private var aeIndex = 0
+    private var stabilization = true
     private var afRegion: MeteringRectangle? = null
     private var lastResultPublish = 0L
 
@@ -180,6 +184,13 @@ class MagnifierCameraController(
         val available = torchAvailable()
         torchOn = on && available
         _state.update { it.copy(torchOn = torchOn, torchAvailable = available) }
+        startRepeating()
+    }
+
+    /** OIS + (Vorschau-)EIS an/aus. Besonders bei hohem Zoom hilfreich. */
+    fun setStabilization(enabled: Boolean) = post {
+        stabilization = enabled
+        _state.update { it.copy(stabilizationEnabled = enabled) }
         startRepeating()
     }
 
@@ -587,6 +598,9 @@ class MagnifierCameraController(
                 exposureRange = logical?.aeCompensationRange ?: 0..0,
                 exposureStep = logical?.aeCompensationStep ?: 0f,
                 stillCaptureAvailable = hasJpeg,
+                stabilizationEnabled = stabilization,
+                stabilizationAvailable = stabilizationParts(logical).isNotEmpty(),
+                stabilizationInfo = stabilizationParts(logical).joinToString(" + ").ifEmpty { "Vom Gerät nicht unterstützt" },
                 error = null,
             )
         }
@@ -649,9 +663,7 @@ class MagnifierCameraController(
             if (torchOn && torchAvailable()) CameraMetadata.FLASH_MODE_TORCH else CameraMetadata.FLASH_MODE_OFF,
         )
         logical?.aeCompensationRange?.let { b.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, aeIndex.coerceIn(it)) }
-        if (logical?.oisAvailable == true) {
-            b.set(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE, CameraMetadata.LENS_OPTICAL_STABILIZATION_MODE_ON)
-        }
+        applyStabilization(b, template, logical)
 
         applyZoom(b, sel, logical, lens)
 
@@ -677,6 +689,38 @@ class MagnifierCameraController(
             }
         }
         return b
+    }
+
+    private fun applyStabilization(b: CaptureRequest.Builder, template: Int, logical: CameraLensInfo?) {
+        if (logical == null) return
+        if (logical.oisAvailable) {
+            b.set(
+                CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
+                if (stabilization) CameraMetadata.LENS_OPTICAL_STABILIZATION_MODE_ON else CameraMetadata.LENS_OPTICAL_STABILIZATION_MODE_OFF,
+            )
+        }
+        // Elektronische Stabilisierung nur für die Vorschau (der Still-Capture bleibt unbeschnitten).
+        val modes = logical.videoStabilizationModes
+        if (template != CameraDevice.TEMPLATE_PREVIEW || modes.isEmpty()) return
+        val eis = when {
+            !stabilization -> CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_PREVIEW_STABILIZATION in modes ->
+                CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_PREVIEW_STABILIZATION
+            CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_ON in modes -> CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_ON
+            else -> CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF
+        }
+        b.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, eis)
+    }
+
+    private fun stabilizationParts(logical: CameraLensInfo?): List<String> = buildList {
+        if (logical == null) return@buildList
+        if (logical.oisAvailable) add("optisch (OIS)")
+        val modes = logical.videoStabilizationModes
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_PREVIEW_STABILIZATION in modes
+        ) add("elektronisch (Vorschau-EIS)")
+        else if (CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_ON in modes) add("elektronisch (EIS)")
     }
 
     private fun applyZoom(b: CaptureRequest.Builder, sel: LensSelection, logical: CameraLensInfo?, lens: CameraLensInfo?) {

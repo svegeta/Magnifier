@@ -9,6 +9,7 @@ import com.example.promagnifier.camera.CameraScanResult
 import com.example.promagnifier.camera.LensOption
 import com.example.promagnifier.camera.MagnifierCameraController
 import com.example.promagnifier.util.ContrastFilter
+import com.example.promagnifier.util.ImageAdjustments
 import com.example.promagnifier.util.ImageSaver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -35,8 +36,8 @@ class MagnifierViewModel(app: Application) : AndroidViewModel(app) {
     /** Überlebt Bildschirmdrehungen; die Activity hängt ihn als Lifecycle-Observer an. */
     val controller = MagnifierCameraController(app, scan)
 
-    private val _filter = MutableStateFlow(ContrastFilter.NORMAL)
-    val filter: StateFlow<ContrastFilter> = _filter.asStateFlow()
+    private val _adjustments = MutableStateFlow(ImageAdjustments())
+    val adjustments: StateFlow<ImageAdjustments> = _adjustments.asStateFlow()
 
     private val _frozen = MutableStateFlow<FrozenFrame?>(null)
     val frozen: StateFlow<FrozenFrame?> = _frozen.asStateFlow()
@@ -62,7 +63,23 @@ class MagnifierViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setFilter(filter: ContrastFilter) {
-        _filter.value = filter
+        _adjustments.value = _adjustments.value.copy(filter = filter)
+    }
+
+    fun setContrast(value: Float) {
+        _adjustments.value = _adjustments.value.copy(contrast = value)
+    }
+
+    fun setBrightness(value: Float) {
+        _adjustments.value = _adjustments.value.copy(brightness = value)
+    }
+
+    fun setSharpness(value: Float) {
+        _adjustments.value = _adjustments.value.copy(sharpness = value)
+    }
+
+    fun resetAdjustments() {
+        _adjustments.value = ImageAdjustments(filter = _adjustments.value.filter)
     }
 
     fun setShowPhysicalOptions(show: Boolean) {
@@ -110,9 +127,9 @@ class MagnifierViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun save(bitmap: Bitmap) {
-        val filter = _filter.value
+        val adjustments = _adjustments.value
         viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) { ImageSaver.save(getApplication(), bitmap, filter) }
+            val result = withContext(Dispatchers.Default) { ImageSaver.save(getApplication(), bitmap, adjustments) }
             _events.tryEmit(
                 result.fold(
                     onSuccess = { "Gespeichert in Bilder/ProMagnifier" },

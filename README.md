@@ -20,7 +20,12 @@ für Makro-Nahaufnahmen, Hauptkamera, Tele 3x oder Periskop 10x.
 - **Einfrieren**: Hält das Bild sofort an und lädt danach das Vollbild über den JPEG-Stream nach.
   Im eingefrorenen Bild kannst du zoomen (bis 20x) und verschieben.
 - **Taschenlampe**, nur aktiv, wenn die gewählte Kamera einen Blitz hat.
-- **Lesefilter** live auf der GPU: Normal, Kontrast S/W, Invertiert, Gelb auf Schwarz.
+- **Lesefilter** live auf der GPU: Normal, Kontrast S/W, Invertiert, Gelb/Schwarz, Weiß/Blau,
+  Grün/Schwarz, Rot-/Grün-/Blaukanal sowie (ab Android 13, per AGSL-Shader) Falschfarben und
+  Kanten (für Kratzer, Gravuren, Leiterplatten).
+- **Bildregler**: Kontrast, Helligkeit und (ab Android 13) Schärfe. Sie wirken live, im
+  eingefrorenen Bild und beim Speichern.
+- **Stabilisierung**: OIS und, wo vorhanden, Vorschau-EIS (`PREVIEW_STABILIZATION`), umschaltbar.
 - **Fokus & Belichtung**: Tap-to-Focus mit Fokusring, manueller Fokus-Slider (Dioptrien → cm),
   Belichtungskorrektur.
 - **Speichern** in `Bilder/ProMagnifier` über MediaStore, mit dem aktiven Filter.

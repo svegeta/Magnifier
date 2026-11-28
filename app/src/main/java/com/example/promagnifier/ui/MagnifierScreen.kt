@@ -1,6 +1,7 @@
 package com.example.promagnifier.ui
 
 import android.graphics.SurfaceTexture
+import android.os.Build
 import android.view.Surface
 import android.view.TextureView
 import androidx.compose.animation.core.Animatable
@@ -71,17 +72,18 @@ import com.example.promagnifier.camera.MagnifierCameraController
 import com.example.promagnifier.camera.formatZoom
 import com.example.promagnifier.ui.components.ContrastFilterBar
 import com.example.promagnifier.ui.components.FocusExposureControls
+import com.example.promagnifier.ui.components.ImageAdjustControls
 import com.example.promagnifier.ui.components.LensSelectorBar
 import com.example.promagnifier.ui.components.ZoomControls
 import com.example.promagnifier.ui.theme.ControlBackground
-import com.example.promagnifier.util.ContrastFilter
+import com.example.promagnifier.util.ImageAdjustments
 import kotlinx.coroutines.launch
 
 @Composable
 fun MagnifierScreen(vm: MagnifierViewModel) {
     val controller = vm.controller
     val state by controller.state.collectAsStateWithLifecycle()
-    val filter by vm.filter.collectAsStateWithLifecycle()
+    val adjustments by vm.adjustments.collectAsStateWithLifecycle()
     val frozen by vm.frozen.collectAsStateWithLifecycle()
     val selectedKey by vm.selectedKey.collectAsStateWithLifecycle()
     val showPhysical by vm.showPhysicalOptions.collectAsStateWithLifecycle()
@@ -136,7 +138,7 @@ fun MagnifierScreen(vm: MagnifierViewModel) {
             CameraPreview(
                 controller = controller,
                 state = state,
-                filter = filter,
+                adjustments = adjustments,
                 onViewCreated = { textureView = it },
             )
             FocusRing(focusPoint, focusSerial)
@@ -178,10 +180,18 @@ fun MagnifierScreen(vm: MagnifierViewModel) {
                     onAutoFocus = controller::resetAutoFocus,
                     onManualFocus = controller::setManualFocus,
                     onExposure = controller::setExposureIndex,
+                    onStabilization = controller::setStabilization,
+                )
+                ImageAdjustControls(
+                    adjustments = adjustments,
+                    onContrast = vm::setContrast,
+                    onBrightness = vm::setBrightness,
+                    onSharpness = vm::setSharpness,
+                    onReset = vm::resetAdjustments,
                 )
             }
             ZoomControls(state = state, onZoom = controller::setZoom)
-            ContrastFilterBar(selected = filter, onSelect = vm::setFilter)
+            ContrastFilterBar(selected = adjustments.filter, onSelect = vm::setFilter)
             LensSelectorBar(options = options, activeKey = activeKey, onSelect = vm::selectOption)
             ActionRow(
                 state = state,
@@ -194,7 +204,7 @@ fun MagnifierScreen(vm: MagnifierViewModel) {
         frozen?.let { frame ->
             FrozenImageViewer(
                 frame = frame,
-                filter = filter,
+                adjustments = adjustments,
                 onFilter = vm::setFilter,
                 onClose = vm::unfreeze,
                 onSave = vm::saveFrozen,
@@ -236,7 +246,7 @@ private fun activeOptionKey(options: List<LensOption>, selectedKey: String?, sta
 private fun CameraPreview(
     controller: MagnifierCameraController,
     state: CameraUiState,
-    filter: ContrastFilter,
+    adjustments: ImageAdjustments,
     onViewCreated: (MagnifierTextureView) -> Unit,
 ) {
     AndroidView(
@@ -266,7 +276,15 @@ private fun CameraPreview(
         },
         update = { view ->
             view.previewSize = state.previewSize
-            view.setLayerPaint(filter.layerPaint())
+            if (view.appliedAdjustments != adjustments) {
+                view.appliedAdjustments = adjustments
+                if (Build.VERSION.SDK_INT >= 33) {
+                    view.setLayerPaint(null)
+                    view.setRenderEffect(adjustments.renderEffect())
+                } else {
+                    view.setLayerPaint(adjustments.layerPaint())
+                }
+            }
             controller.setDisplayRotation(rotationDegrees(view.displayRotation))
         },
     )
