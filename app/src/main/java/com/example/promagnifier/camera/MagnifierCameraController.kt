@@ -60,7 +60,10 @@ data class CameraUiState(
     val sensorOrientation: Int = 90,
     val isFrontFacing: Boolean = false,
     val zoom: Float = 1f,
+    /** Bedienbarer Zoombereich inkl. zusätzlichem Lupenzoom (Ansichtsskalierung). */
     val zoomRange: ClosedFloatingPointRange<Float> = 1f..1f,
+    /** Größter Zoom, den die Kamera selbst liefert; darüber skaliert die Ansicht. */
+    val hardwareZoomMax: Float = 1f,
     val torchAvailable: Boolean = false,
     val torchOn: Boolean = false,
     val focusMode: FocusMode = FocusMode.CONTINUOUS,
@@ -169,13 +172,13 @@ class MagnifierCameraController(
     }
 
     fun setZoom(value: Float) = post {
-        zoom = value.coerceIn(currentZoomRange())
+        zoom = value.coerceIn(uiZoomRange())
         _state.update { it.copy(zoom = zoom) }
         startRepeating()
     }
 
     fun zoomBy(factor: Float) = post {
-        zoom = (zoom * factor).coerceIn(currentZoomRange())
+        zoom = (zoom * factor).coerceIn(uiZoomRange())
         _state.update { it.copy(zoom = zoom) }
         startRepeating()
     }
@@ -572,7 +575,7 @@ class MagnifierCameraController(
     private fun onSessionReady(sel: LensSelection, previewSize: Size, hasJpeg: Boolean) {
         val logical = scan.find(sel.cameraId)
         val lens = scan.lensFor(sel) ?: logical
-        zoom = zoom.coerceIn(currentZoomRange())
+        zoom = zoom.coerceIn(uiZoomRange())
         torchOn = torchOn && torchAvailable()
         val manualAvailable = (lens?.supportsManualFocus == true) && logical?.afModes?.contains(CameraMetadata.CONTROL_AF_MODE_OFF) == true
         if (focusMode == FocusMode.MANUAL && !manualAvailable) focusMode = FocusMode.CONTINUOUS
@@ -586,7 +589,8 @@ class MagnifierCameraController(
                 sensorOrientation = lens?.sensorOrientation ?: 90,
                 isFrontFacing = lens?.facing == LensFacing.FRONT,
                 zoom = zoom,
-                zoomRange = currentZoomRange(),
+                zoomRange = uiZoomRange(),
+                hardwareZoomMax = currentZoomRange().endInclusive,
                 torchAvailable = torchAvailable(),
                 torchOn = torchOn,
                 focusMode = focusMode,
@@ -609,7 +613,7 @@ class MagnifierCameraController(
 
     /** Nach Linsenwechsel innerhalb derselben Session (z. B. Zoom-Option der logischen Kamera). */
     private fun applySessionParameters() {
-        zoom = zoom.coerceIn(currentZoomRange())
+        zoom = zoom.coerceIn(uiZoomRange())
         _state.update { it.copy(zoom = zoom, focusMode = focusMode, exposureIndex = aeIndex, manualFocusDiopters = manualDiopters) }
         triggerAf(cancelOnly = true)
         startRepeating()
@@ -747,6 +751,13 @@ class MagnifierCameraController(
         return Rect(left, top, left + w, top + h)
     }
 
+    /** Hardware-Bereich plus Lupenzoom (Faktor [EXTRA_VIEW_ZOOM] über dem Hardware-Maximum). */
+    private fun uiZoomRange(): ClosedFloatingPointRange<Float> {
+        val hw = currentZoomRange()
+        return hw.start..(hw.endInclusive * EXTRA_VIEW_ZOOM)
+    }
+
+    /** Bereich, den die Kamera per ZOOM_RATIO/CROP selbst umsetzt. */
     private fun currentZoomRange(): ClosedFloatingPointRange<Float> {
         val sel = sessionSelection ?: desired ?: return 1f..1f
         val logical = scan.find(sel.cameraId) ?: return 1f..1f
@@ -844,6 +855,7 @@ class MagnifierCameraController(
     companion object {
         private const val TAG = "MagnifierCamera"
         private const val MAX_OPEN_FAILURES = 3
+        const val EXTRA_VIEW_ZOOM = 3f
         private const val MAX_DECODE_PIXELS = 24_000_000L
 
         /** Dekodiert ein JPEG speicherschonend und dreht es gemäß EXIF aufrecht. */

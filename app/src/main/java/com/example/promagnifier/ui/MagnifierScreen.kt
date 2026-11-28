@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.promagnifier.MagnifierViewModel
+import com.example.promagnifier.camera.CameraLensInfo
 import com.example.promagnifier.camera.CameraScanResult
 import com.example.promagnifier.camera.CameraUiState
 import com.example.promagnifier.camera.LensFacing
@@ -78,6 +79,7 @@ import com.example.promagnifier.ui.components.ZoomControls
 import com.example.promagnifier.ui.theme.ControlBackground
 import com.example.promagnifier.util.ImageAdjustments
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 @Composable
 fun MagnifierScreen(vm: MagnifierViewModel) {
@@ -276,6 +278,7 @@ private fun CameraPreview(
         },
         update = { view ->
             view.previewSize = state.previewSize
+            view.extraScale = if (state.hardwareZoomMax > 0f) (state.zoom / state.zoom.coerceAtMost(state.hardwareZoomMax)).coerceAtLeast(1f) else 1f
             if (view.appliedAdjustments != adjustments) {
                 view.appliedAdjustments = adjustments
                 if (Build.VERSION.SDK_INT >= 33) {
@@ -361,17 +364,39 @@ private fun TopBar(
 private fun lensHint(state: CameraUiState, scan: CameraScanResult): String? {
     val lens = state.lens ?: return null
     if (lens.facing != LensFacing.BACK || !state.isStreaming) return null
+    fun short(l: CameraLensInfo) = l.label.substringBefore(" · ")
+    val extra = if (state.hardwareZoomMax > 0f && state.zoom > state.hardwareZoomMax + 0.01f) {
+        " + Lupenzoom ${formatZoom(state.zoom / state.hardwareZoomMax)}"
+    } else ""
     val active = state.activePhysicalId?.let { scan.find(it) }
+
+    // Logische Multi-Kamera (z. B. Samsung ID 0): Welche Linse wäre für diesen Zoom ideal,
+    // und welche nutzt das Gerät tatsächlich? Samsung bleibt unterhalb der Naheinstellgrenze
+    // (oder bei wenig Licht) auf der kürzeren Linse und zoomt digital.
+    if (lens.isLogicalMultiCamera && active != null) {
+        val hwZoom = state.zoom.coerceAtMost(state.hardwareZoomMax)
+        val ideal = scan.physical
+            .filter { it.parentLogicalId == lens.id && it.facing == LensFacing.BACK && it.relativeZoom != null }
+            .filter { (it.relativeZoom ?: 0f) <= hwZoom + 0.05f }
+            .maxByOrNull { it.relativeZoom ?: 0f }
+        if (ideal != null && ideal.id != active.id && (ideal.relativeZoom ?: 0f) > (active.relativeZoom ?: 0f)) {
+            val cm = ideal.minFocusDistanceCm
+            val need = if (cm != null) "braucht mind. ${cm.roundToInt()} cm Abstand (und genug Licht)" else "ist gerade nicht aktiv"
+            return "${short(ideal)} $need – aktiv: ${short(active)} + Digitalzoom$extra"
+        }
+        return "Optisch: ${short(active)}$extra"
+    }
     return when {
-        active?.type == LensType.TELE -> "Optisch: ${active.label.substringBefore(" · ")}"
-        lens.type == LensType.TELE -> "Optisch: ${lens.label.substringBefore(" · ")}"
+        active?.type == LensType.TELE -> "Optisch: ${short(active)}$extra"
+        lens.type == LensType.TELE -> "Optisch: ${short(lens)}$extra"
         // Ohne ACTIVE_PHYSICAL_ID: deutlich längere gemeldete Brennweite = Gerät hat intern auf Tele umgeschaltet.
         (state.reportedFocalLength ?: 0f) > (lens.primaryFocalLength ?: Float.MAX_VALUE) * 1.5f ->
-            "Optisch: Tele aktiv (%.1f mm)".format(state.reportedFocalLength)
+            "Optisch: Tele aktiv (%.1f mm)".format(state.reportedFocalLength) + extra
         state.zoom >= 2f && !scan.hasReachableTele ->
-            "Digitalzoom – Samsung gibt die Tele-Linsen für diese App nicht frei"
-        state.zoom >= 2f && state.activePhysicalId == null && !lens.isLogicalMultiCamera ->
-            "Digitalzoom auf ${lens.label.substringBefore(" · ")} – für optischen Zoom Tele-Pill wählen"
+            "Digitalzoom – das Gerät gibt die Tele-Linsen für diese App nicht frei"
+        state.zoom >= 2f && !lens.isLogicalMultiCamera ->
+            "Digitalzoom auf ${short(lens)} – für optischen Zoom eine Tele-Pill wählen"
+        extra.isNotEmpty() -> extra.removePrefix(" + ")
         else -> null
     }
 }

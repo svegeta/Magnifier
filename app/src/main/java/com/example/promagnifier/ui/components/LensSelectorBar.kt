@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.sp
 import com.example.promagnifier.camera.LensOption
 import com.example.promagnifier.camera.LensOptionKind
 import com.example.promagnifier.camera.LensType
+import kotlin.math.roundToInt
 
 /** Pill-Buttons für alle erkannten Linsen (Rückkameras, Zoom-Linsen der logischen Kamera, Front). */
 @Composable
@@ -40,14 +41,15 @@ fun LensSelectorBar(
     ) {
         items(options, key = { it.key }) { option ->
             val selected = option.key == activeKey
-            val subtitle = when {
+            val kind = when {
                 option.kind == LensOptionKind.PHYSICAL_BINDING -> "direkt ${option.lens.id}"
-                option.kind == LensOptionKind.LOGICAL_ZOOM -> "über Zoom"
                 option.lens.type == LensType.ULTRA_WIDE -> "Weitwinkel"
                 option.lens.type == LensType.MAIN -> "Haupt"
                 option.lens.type == LensType.TELE -> "Tele"
                 else -> "ID ${option.lens.id}"
             }
+            // Naheinstellgrenze direkt an der Pill: entscheidend für die Lupe.
+            val subtitle = option.lens.minFocusDistanceCm?.let { "$kind · ab ${it.roundToInt()} cm" } ?: kind
             Surface(
                 onClick = { onSelect(option) },
                 shape = RoundedCornerShape(50),

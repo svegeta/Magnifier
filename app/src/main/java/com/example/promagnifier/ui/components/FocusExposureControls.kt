@@ -83,7 +83,7 @@ fun ZoomControls(
     }
 }
 
-private val ZOOM_PRESETS = listOf(0.6f, 1f, 2f, 3f, 5f, 10f, 20f)
+private val ZOOM_PRESETS = listOf(0.6f, 1f, 2f, 3f, 5f, 10f, 20f, 30f)
 
 /** Fokus-Modus, manueller Fokus-Slider und Belichtungskorrektur. */
 @Composable

@@ -23,6 +23,15 @@ class MagnifierTextureView(context: Context) : TextureView(context) {
             }
         }
 
+    /** Zusätzlicher Lupenzoom über das Hardware-Maximum hinaus (reine Ansichtsskalierung). */
+    var extraScale: Float = 1f
+        set(value) {
+            if (field != value) {
+                field = value
+                updateTransform()
+            }
+        }
+
     /** Zuletzt angewendete Bildeinstellungen (vermeidet unnötiges Neuanlegen der Shader). */
     var appliedAdjustments: Any? = null
 
@@ -60,6 +69,7 @@ class MagnifierTextureView(context: Context) : TextureView(context) {
             m.setScale(contentW * s / vw, contentH * s / vh, cx, cy)
             if (rotation == Surface.ROTATION_180) m.postRotate(180f, cx, cy)
         }
+        if (extraScale > 1f) m.postScale(extraScale, extraScale, cx, cy)
         setTransform(m)
     }
 

@@ -62,7 +62,7 @@ fun FrozenImageViewer(
     onClose: () -> Unit,
     onSave: () -> Unit,
 ) {
-    var scale by remember(frame.token) { mutableFloatStateOf(1f) }
+    var scale by remember(frame.token) { mutableFloatStateOf(frame.initialScale.coerceIn(1f, 20f)) }
     var offset by remember(frame.token) { mutableStateOf(Offset.Zero) }
     var size by remember { mutableStateOf(IntSize.Zero) }
 

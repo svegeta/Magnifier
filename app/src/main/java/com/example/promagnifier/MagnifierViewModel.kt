@@ -26,6 +26,8 @@ data class FrozenFrame(
     val fullResolution: Boolean,
     val loadingFullResolution: Boolean,
     val token: Long,
+    /** Start-Zoom der Ansicht (übernimmt den Lupenzoom über dem Hardware-Maximum). */
+    val initialScale: Float = 1f,
 )
 
 class MagnifierViewModel(app: Application) : AndroidViewModel(app) {
@@ -89,7 +91,9 @@ class MagnifierViewModel(app: Application) : AndroidViewModel(app) {
     /** Friert sofort mit dem Preview-Bild ein und ersetzt es durch das Vollbild, sobald verfügbar. */
     fun freeze(previewBitmap: Bitmap?) {
         val token = ++freezeToken
-        _frozen.value = FrozenFrame(previewBitmap, fullResolution = false, loadingFullResolution = true, token = token)
+        val s = controller.state.value
+        val extra = if (s.hardwareZoomMax > 0f) (s.zoom / s.zoom.coerceAtMost(s.hardwareZoomMax)).coerceAtLeast(1f) else 1f
+        _frozen.value = FrozenFrame(previewBitmap, fullResolution = false, loadingFullResolution = true, token = token, initialScale = extra)
         controller.captureStill { full ->
             viewModelScope.launch {
                 val current = _frozen.value
